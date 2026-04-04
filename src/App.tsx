@@ -149,7 +149,7 @@ const StoryMemorySidebar = ({ memory, onUpload }: { memory: any, onUpload: (text
   );
 };
 
-const CreativeToolsSidebar = ({ onFinalize, isFinalizing }: { onFinalize: () => void, isFinalizing: boolean }) => (
+const CreativeToolsSidebar = ({ onFinalize, isFinalizing, isForging }: { onFinalize: () => void, isFinalizing: boolean, isForging: boolean }) => (
   <aside className="w-72 bg-surface-container-low border-l border-outline-variant/10 flex flex-col p-6 gap-8 shrink-0 overflow-y-auto custom-scrollbar">
     <div className="flex flex-col gap-2">
       <span className="font-label text-[10px] uppercase tracking-widest text-on-surface-variant font-bold">Forge Parameters</span>
@@ -166,9 +166,9 @@ const CreativeToolsSidebar = ({ onFinalize, isFinalizing }: { onFinalize: () => 
     
     <div className="flex flex-col gap-3 mt-auto">
       <div className="pt-4 border-t border-outline-variant/10">
-        <button onClick={onFinalize} disabled={isFinalizing} className={`w-full flex items-center justify-center gap-2 p-4 rounded-xl ${isFinalizing ? 'bg-surface-container-highest cursor-wait' : 'bg-primary hover:brightness-110 cursor-pointer shadow-lg shadow-primary/30'} text-background transition-all font-headline font-extrabold text-xs uppercase tracking-tight`}>
-          <MaterialIcon icon={isFinalizing ? "loop" : "auto_fix_high"} className={`shrink-0 ${isFinalizing ? "animate-spin" : ""}`} />
-          <span className="truncate">{isFinalizing ? "Forging Draft..." : "Finalize Artifact"}</span>
+        <button onClick={onFinalize} disabled={isFinalizing} className={`w-full flex items-center justify-center gap-2 p-4 rounded-xl ${isForging || isFinalizing ? 'bg-surface-container-highest cursor-wait' : 'bg-primary hover:brightness-110 cursor-pointer shadow-lg shadow-primary/30'} text-background transition-all font-headline font-extrabold text-xs uppercase tracking-tight`}>
+          <MaterialIcon icon={isFinalizing ? "loop" : "auto_stories"} className={`shrink-0 ${isFinalizing ? "animate-spin" : ""}`} />
+          <span className="truncate">{isFinalizing ? "Snapshotting..." : "Archive Story"}</span>
         </button>
       </div>
     </div>
@@ -561,7 +561,7 @@ export default function App() {
         </div>
       </div>
 
-      <CreativeToolsSidebar onFinalize={handleFinalize} isFinalizing={isFinalizing} />
+      <CreativeToolsSidebar onFinalize={handleFinalize} isFinalizing={isFinalizing} isForging={isForging} />
     </main>
     </>
     ) : (
