@@ -237,66 +237,70 @@ export default function App() {
   const [memory, setMemory] = useState<any>({ characters: [], themes: [], world: [] });
   const [isFinalizing, setIsFinalizing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const ws = useRef<WebSocket | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  useEffect(() => {
-    // Initialize WebSocket
-    ws.current = new WebSocket('wss://echo-forge-worker.pacmargraphics.workers.dev/ws?session_id=forge_session_1');
-    
-    ws.current.onmessage = async (event) => {
-      const data = JSON.parse(event.data);
-      if (data.type === 'session_update') {
-         setMemory(data.state);
-      } else if (data.type === 'new_message' && data.role === 'agent') {
-         setIsForging(false);
-         setAgentState('speaking');
-         
-         // Trigger audio playback
-         if (data.packet && data.packet.speech_transcript) {
-            try {
-               const res = await fetch('https://echo-forge-worker.pacmargraphics.workers.dev/performance', {
-                 method: 'POST',
-                 headers: { 'Content-Type': 'application/json' },
-                 body: JSON.stringify({ text: data.packet.speech_transcript })
-               });
-               const blob = await res.blob();
-               const audioUrl = URL.createObjectURL(blob);
-               if (audioRef.current) {
-                 audioRef.current.src = audioUrl;
-                 audioRef.current.play();
-                 audioRef.current.onended = () => setAgentState('idle');
-               }
-            } catch (err) {
-               console.error("Audio playback failed", err);
-               setAgentState('idle');
-            }
-         } else {
-            setAgentState('idle');
-         }
-
-         setMessages(prev => [...prev, { 
-             id: Date.now().toString(), 
-             role: 'agent', 
-             content: data.packet?.speech_transcript || data.content,
-             mode: data.packet?.mode,
-             ui_content: data.packet?.ui_content
-         }]);
-      }
-    };
-
-    return () => ws.current?.close();
-  }, []);
+  const API = 'https://echo-forge-worker.pacmargraphics.workers.dev';
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, isForging]);
 
+  // Shared helper: process a response packet (play audio, update memory, add message)
+  const processAgentResponse = async (data: any) => {
+    if (!data || !data.packet) {
+      setIsForging(false);
+      setAgentState('idle');
+      return;
+    }
+
+    const packet = data.packet;
+    if (data.memory) setMemory(data.memory);
+
+    setIsForging(false);
+    setAgentState('speaking');
+
+    // Add agent message to transcript
+    setMessages(prev => [...prev, {
+      id: Date.now().toString(),
+      role: 'agent',
+      content: packet.speech_transcript || 'Processing complete.',
+      mode: packet.mode,
+      ui_content: packet.ui_content
+    }]);
+
+    // Play audio via ElevenLabs
+    if (packet.speech_transcript) {
+      try {
+        const res = await fetch(`${API}/performance`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: packet.speech_transcript })
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const audioUrl = URL.createObjectURL(blob);
+          if (audioRef.current) {
+            audioRef.current.src = audioUrl;
+            audioRef.current.play();
+            audioRef.current.onended = () => setAgentState('idle');
+          }
+        } else {
+          setAgentState('idle');
+        }
+      } catch (err) {
+        console.error("Audio playback failed", err);
+        setAgentState('idle');
+      }
+    } else {
+      setAgentState('idle');
+    }
+  };
+
   const handleFinalize = async () => {
     setIsFinalizing(true);
     try {
-      await fetch('https://echo-forge-worker.pacmargraphics.workers.dev/finalize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'forge_session_1' }) });
-      alert("Draft successfully finalized and saved to R2 Archive!");
+      await fetch(`${API}/finalize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'forge_session_1' }) });
+      alert("Draft successfully finalized and saved to Archive!");
     } catch(e) { console.error(e); }
     setIsFinalizing(false);
   };
@@ -308,7 +312,6 @@ export default function App() {
       return;
     }
     
-    // Interruption logic (stop audio when user starts speaking)
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -323,7 +326,7 @@ export default function App() {
     recognition.onresult = (event: any) => {
       const transcriptResult = event.results[0][0].transcript;
       setInputValue(transcriptResult);
-      handleForge(undefined, transcriptResult); // Auto submit
+      handleForge(undefined, transcriptResult);
     };
 
     recognition.onerror = (event: any) => {
@@ -332,7 +335,6 @@ export default function App() {
     };
 
     recognition.onend = () => {
-      // Just resets UI if it didn't register speech, otherwise handleForge overrides agentState
       setAgentState(prev => prev === 'listening' ? 'idle' : prev);
     };
 
@@ -342,7 +344,6 @@ export default function App() {
   const handleForge = async (e?: React.FormEvent, overrideTranscript?: string) => {
     e?.preventDefault();
     
-    // Interruption System
     if (isForging || agentState === 'speaking') {
        if (audioRef.current) {
          audioRef.current.pause();
@@ -350,28 +351,25 @@ export default function App() {
        }
        setIsForging(false);
        setAgentState('idle');
-       
-       // Flag backend Edge worker to kill any background LLM fetches running on stale intent
-       fetch('https://echo-forge-worker.pacmargraphics.workers.dev/interrupt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'forge_session_1' })}).catch(e=>console.error('Interrupt broadcast failed', e));
+       fetch(`${API}/interrupt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'forge_session_1' })}).catch(e=>console.error('Interrupt failed', e));
     }
 
     const transcript = overrideTranscript || inputValue;
     const newUserMsg: Message = { id: Date.now().toString(), role: 'user', content: transcript };
     setMessages(prev => [...prev, newUserMsg]);
     setInputValue('');
-    
-    const ta = document.getElementById('chat-textarea');
-    if (ta) ta.style.height = '28px';
 
     setIsForging(true);
     setAgentState('thinking');
 
     try {
-      await fetch('https://echo-forge-worker.pacmargraphics.workers.dev/conversation', {
+      const res = await fetch(`${API}/conversation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: 'forge_session_1', transcript })
       });
+      const data = await res.json();
+      await processAgentResponse(data);
     } catch (error) {
        console.error("Failed to reach Echo Forge Core:", error);
        setIsForging(false);
@@ -383,16 +381,17 @@ export default function App() {
     setIsForging(true);
     setAgentState('thinking');
     
-    // Set a structural marker in the UI so the user knows
     const newUserMsg: Message = { id: Date.now().toString(), role: 'user', content: "[Manuscript Uploaded for Critic Engine]" };
     setMessages(prev => [...prev, newUserMsg]);
 
     try {
-      await fetch('https://echo-forge-worker.pacmargraphics.workers.dev/analyze', {
+      const res = await fetch(`${API}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: 'forge_session_1', manuscript_text: text })
       });
+      const data = await res.json();
+      await processAgentResponse(data);
     } catch (error) {
        console.error("Failed to reach Echo Forge Core:", error);
        setIsForging(false);
