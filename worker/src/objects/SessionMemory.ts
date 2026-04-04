@@ -102,26 +102,50 @@ export class SessionMemory extends DurableObject {
     await this.ctx.storage.put("invocation_id", id);
   }
 
-  // ARTIFACT STORAGE (replaces R2)
-  async saveArtifact(name: string, content: string): Promise<void> {
-    const artifacts = await this.ctx.storage.get<Record<string, { content: string; date: string; size: number }>>("artifacts") || {};
-    artifacts[name] = { content, date: new Date().toISOString().split('T')[0], size: content.length };
-    await this.ctx.storage.put("artifacts", artifacts);
+  // SESSION SNAPSHOT STORAGE (Archive)
+  async saveSnapshot(name: string): Promise<void> {
+    const session = await this.getSession();
+    const snapshots = await this.ctx.storage.get<Record<string, any>>("snapshots") || {};
+    snapshots[name] = {
+      characters: session.characters,
+      themes: session.themes,
+      world: session.world,
+      conversation_history: session.conversation_history,
+      last_mode: session.last_mode,
+      date: new Date().toISOString().split('T')[0],
+      message_count: session.conversation_history.length,
+    };
+    await this.ctx.storage.put("snapshots", snapshots);
   }
 
-  async listArtifacts(): Promise<any[]> {
-    const artifacts = await this.ctx.storage.get<Record<string, { content: string; date: string; size: number }>>("artifacts") || {};
-    return Object.entries(artifacts).map(([key, val]) => ({
+  async listSnapshots(): Promise<any[]> {
+    const snapshots = await this.ctx.storage.get<Record<string, any>>("snapshots") || {};
+    return Object.entries(snapshots).map(([key, val]) => ({
       id: key,
-      title: key.replace('.md', ''),
+      title: key,
       date: val.date,
-      desc: `Archived Session (${val.size} bytes). Contains full world lore and transcripts.`,
-      image: "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?q=80&w=800&auto=format&fit=crop"
+      characters: val.characters?.length || 0,
+      themes: val.themes?.length || 0,
+      world: val.world?.length || 0,
+      messages: val.message_count || 0,
     }));
   }
 
-  async getArtifact(name: string): Promise<string | null> {
-    const artifacts = await this.ctx.storage.get<Record<string, { content: string; date: string; size: number }>>("artifacts") || {};
-    return artifacts[name]?.content || null;
+  async loadSnapshot(name: string): Promise<any | null> {
+    const snapshots = await this.ctx.storage.get<Record<string, any>>("snapshots") || {};
+    const snap = snapshots[name];
+    if (!snap) return null;
+    
+    // Restore session state from snapshot
+    const restored: StorySession = {
+      session_id: this.ctx.id.toString(),
+      characters: snap.characters || [],
+      themes: snap.themes || [],
+      world: snap.world || [],
+      conversation_history: snap.conversation_history || [],
+      last_mode: snap.last_mode || 'Builder',
+    };
+    await this.ctx.storage.put("session_data", restored);
+    return restored;
   }
 }

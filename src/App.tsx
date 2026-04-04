@@ -175,50 +175,81 @@ const CreativeToolsSidebar = ({ onFinalize, isFinalizing }: { onFinalize: () => 
   </aside>
 );
 
-const Archive = () => {
-  const [artifacts, setArtifacts] = useState<any[]>([]);
+const Archive = ({ onLoad }: { onLoad: (data: any) => void }) => {
+  const [snapshots, setSnapshots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const API = 'https://echo-forge-worker.pacmargraphics.workers.dev';
 
   useEffect(() => {
-    fetch('https://echo-forge-worker.pacmargraphics.workers.dev/archive')
+    fetch(`${API}/archive`)
       .then(res => res.json())
-      .then(data => { setArtifacts(data); setLoading(false); })
+      .then(data => { setSnapshots(data); setLoading(false); })
       .catch(err => { console.error(err); setLoading(false); });
   }, []);
+
+  const handleContinue = async (name: string) => {
+    setLoadingId(name);
+    try {
+      const res = await fetch(`${API}/archive/load`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      const data = await res.json();
+      if (data.memory) {
+        onLoad(data);
+      }
+    } catch (err) {
+      console.error("Failed to load session", err);
+    }
+    setLoadingId(null);
+  };
 
   return (
     <div className="flex-1 bg-surface p-8 overflow-y-auto custom-scrollbar">
       <div className="max-w-6xl mx-auto w-full flex flex-col gap-8 pb-20">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-3xl font-headline font-extrabold tracking-tight text-on-surface">Artifact Archive</h2>
-            <p className="text-on-surface-variant mt-2">Browse previously forged stories and worlds.</p>
-          </div>
-          <div className="flex items-center gap-2 bg-surface-container-low px-4 py-2 rounded-full border border-outline-variant/20">
-            <MaterialIcon icon="search" className="text-on-surface-variant" />
-            <input type="text" placeholder="Search artifacts..." className="bg-transparent border-none focus:outline-none text-sm text-on-surface placeholder:text-outline/50 w-48" />
+            <h2 className="text-3xl font-headline font-extrabold tracking-tight text-on-surface">Story Archive</h2>
+            <p className="text-on-surface-variant mt-2">Resume a previously forged story where you left off.</p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {loading && <p className="text-on-surface-variant">Loading Archives...</p>}
-          {!loading && artifacts.length === 0 && <p className="text-on-surface-variant">No finalized drafts found.</p>}
-          {artifacts.map(art => (
-            <div key={art.id} className="glass-panel rounded-3xl border border-outline-variant/20 overflow-hidden group hover:border-primary/40 transition-all duration-300 hover:-translate-y-1 shadow-lg">
-              <div className="h-48 overflow-hidden relative">
-                <img src={art.image} alt={art.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" referrerPolicy="no-referrer" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
-                <div className="absolute bottom-4 left-4 right-4 flex justify-between items-end">
-                  <span className="font-label text-[10px] uppercase tracking-widest font-bold text-primary bg-black/50 px-2 py-1 rounded backdrop-blur-md border border-white/10">{art.date}</span>
-                  <button className="w-8 h-8 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 hover:bg-primary hover:text-background transition-colors">
-                    <MaterialIcon icon="arrow_forward" className="text-sm" />
-                  </button>
+          {!loading && snapshots.length === 0 && (
+            <div className="col-span-full text-center py-16">
+              <MaterialIcon icon="auto_stories" className="text-6xl text-outline/30 mb-4" />
+              <p className="text-on-surface-variant text-lg">No saved stories yet.</p>
+              <p className="text-outline text-sm mt-1">Use "Save Session" in the Studio to archive your work.</p>
+            </div>
+          )}
+          {snapshots.map(snap => (
+            <div key={snap.id} className="glass-panel rounded-3xl border border-outline-variant/20 overflow-hidden group hover:border-primary/40 transition-all duration-300 hover:-translate-y-1 shadow-lg">
+              <div className="h-32 relative bg-gradient-to-br from-primary/10 via-surface-container-highest to-tertiary/10 flex items-center justify-center">
+                <MaterialIcon icon="auto_stories" className="text-5xl text-primary/30 group-hover:text-primary/60 transition-colors" />
+                <div className="absolute top-3 right-3">
+                  <span className="font-label text-[10px] uppercase tracking-widest font-bold text-primary bg-black/50 px-2 py-1 rounded backdrop-blur-md border border-white/10">{snap.date}</span>
                 </div>
               </div>
               <div className="p-6">
-                <h3 className="text-xl font-headline font-bold mb-2 group-hover:text-primary transition-colors">{art.title}</h3>
-                <p className="text-sm text-on-surface-variant line-clamp-2">{art.desc}</p>
-                <button className="mt-4 px-4 py-2 border border-outline-variant/50 hover:bg-surface-container-highest cursor-pointer rounded text-sm transition-colors text-on-surface/80" onClick={() => window.open(`https://echo-forge-worker.pacmargraphics.workers.dev/archive/${art.id}`, '_blank')}>Read Artifact</button>
+                <h3 className="text-lg font-headline font-bold mb-3 group-hover:text-primary transition-colors truncate">{snap.title}</h3>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  <span className="text-[10px] font-label font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                    {snap.characters} Characters
+                  </span>
+                  <span className="text-[10px] font-label font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary border border-tertiary/20">
+                    {snap.themes} Themes
+                  </span>
+                  <span className="text-[10px] font-label font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
+                    {snap.messages} Messages
+                  </span>
+                </div>
+                <button onClick={() => handleContinue(snap.id)} disabled={loadingId === snap.id} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-primary/10 hover:bg-primary/20 border border-primary/30 rounded-xl text-sm font-bold text-primary transition-all cursor-pointer disabled:opacity-50">
+                  <MaterialIcon icon={loadingId === snap.id ? "hourglass_empty" : "play_arrow"} className={`text-base ${loadingId === snap.id ? 'animate-spin' : ''}`} />
+                  {loadingId === snap.id ? 'Loading...' : 'Continue Story'}
+                </button>
               </div>
             </div>
           ))}
@@ -299,10 +330,25 @@ export default function App() {
   const handleFinalize = async () => {
     setIsFinalizing(true);
     try {
-      await fetch(`${API}/finalize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: 'forge_session_1' }) });
-      alert("Draft successfully finalized and saved to Archive!");
+      const name = prompt("Enter a name for this story snapshot:", `Story_${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+      if (!name) {
+        setIsFinalizing(false);
+        return;
+      }
+      await fetch(`${API}/finalize`, { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ session_id: 'forge_session_1', name }) 
+      });
+      alert("Story successfully archived!");
     } catch(e) { console.error(e); }
     setIsFinalizing(false);
+  };
+
+  const handleLoadArchive = (data: any) => {
+    setMemory(data.memory);
+    setMessages(data.messages);
+    setCurrentTab('studio');
   };
 
   const startListening = () => {
@@ -520,7 +566,7 @@ export default function App() {
     </>
     ) : (
       <main className="pt-16 flex-1 flex overflow-hidden">
-        <Archive />
+        <Archive onLoad={handleLoadArchive} />
       </main>
     )}
 

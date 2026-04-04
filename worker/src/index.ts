@@ -140,40 +140,50 @@ app.post('/analyze', async (c) => {
   return c.json({ packet: null, memory: null });
 });
 
+// Save current session as a named snapshot
 app.post('/finalize', async (c) => {
   const body = await c.req.json();
   const session_id = body.session_id || 'forge_session_1';
+  const name = body.name || `Story_${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}_${Date.now().toString(36)}`;
+  
   const id = c.env.SESSION_MEMORY.idFromName(session_id);
   const stub = c.env.SESSION_MEMORY.get(id);
   
-  const session = await stub.getSession();
-  const artifactName = `Artifact_${Date.now()}.md`;
-  
-  const markdown = `# Echo Forge Finalized Draft\n## Lore & Context\n**Characters:** ${JSON.stringify(session.characters)}\n**Themes:** ${JSON.stringify(session.themes)}\n**World:** ${JSON.stringify(session.world)}\n\n## Dialogue Transcript\n${session.conversation_history.map(m => `**${m.role.toUpperCase()}:** ${m.content}`).join('\n\n')}`;
-
-  await stub.saveArtifact(artifactName, markdown);
-  return c.json({ success: true, artifact: artifactName });
+  await stub.saveSnapshot(name);
+  return c.json({ success: true, name });
 });
 
+// List all saved session snapshots
 app.get('/archive', async (c) => {
   const id = c.env.SESSION_MEMORY.idFromName('forge_session_1');
   const stub = c.env.SESSION_MEMORY.get(id);
-  const artifacts = await stub.listArtifacts();
-  return c.json(artifacts);
+  const snapshots = await stub.listSnapshots();
+  return c.json(snapshots);
 });
 
-app.get('/archive/:id', async (c) => {
-  const artifactId = c.req.param('id');
+// Load a snapshot — restores session state and returns full data for frontend
+app.post('/archive/load', async (c) => {
+  const body = await c.req.json();
+  const name = body.name;
+  if (!name) return c.json({ error: "Missing snapshot name" }, 400);
+  
   const id = c.env.SESSION_MEMORY.idFromName('forge_session_1');
   const stub = c.env.SESSION_MEMORY.get(id);
-  const content = await stub.getArtifact(artifactId);
-
-  if (!content) {
-    return c.text('Artifact not found', 404);
-  }
-
-  return new Response(content, {
-    headers: { 'Content-Type': 'text/markdown', 'Access-Control-Allow-Origin': '*' }
+  const restored = await stub.loadSnapshot(name);
+  
+  if (!restored) return c.json({ error: "Snapshot not found" }, 404);
+  
+  return c.json({
+    memory: {
+      characters: restored.characters,
+      themes: restored.themes,
+      world: restored.world,
+    },
+    messages: restored.conversation_history.map((m: any, i: number) => ({
+      id: `restored_${i}`,
+      role: m.role,
+      content: m.content,
+    })),
   });
 });
 
