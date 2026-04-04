@@ -45,15 +45,13 @@ app.post('/conversation', async (c) => {
 
   const invocationId = await stub.startNewInvocation();
 
-  // Run fast classification + deep processing in sequence
-  const fastPathResult = await generateFastPathFiller(c.env.GEMINI_API_KEY, transcript);
-
+  // Single LLM call — mode is auto-detected by the deep processing prompt
   const packet = await processCognitivePacket(
     c.env.GEMINI_API_KEY,
     session.conversation_history,
     session,
     transcript,
-    fastPathResult.mode
+    'Builder'
   );
 
   const isValid = await stub.checkInvocation(invocationId);
@@ -62,7 +60,7 @@ app.post('/conversation', async (c) => {
   }
 
   if (packet) {
-    packet.mode = fastPathResult.mode;
+    packet.mode = packet.mode || 'Builder';
 
     // Apply memory updates
     if (packet.memory_updates) {
