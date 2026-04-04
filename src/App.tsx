@@ -465,11 +465,11 @@ export default function App() {
                         </div>
                         
                         <div className="mt-6 flex items-center gap-4">
-                          <button className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 hover:bg-primary/20 transition-colors cursor-pointer">
+                          <button onClick={() => handleForge(undefined, `I want to adopt and confirm the concept you just proposed. Lock it into the story canon and memory.`)} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 hover:bg-primary/20 transition-colors cursor-pointer">
                             <MaterialIcon icon="add_circle" className="text-xs text-primary" />
                             <span className="text-[10px] font-label font-bold uppercase tracking-widest text-primary">Adopt Concept</span>
                           </button>
-                          <button className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-highest border border-outline-variant/20 hover:text-primary transition-colors cursor-pointer">
+                          <button onClick={() => handleForge(undefined, `Iterate on your last response. Refine it, go deeper, and make it stronger.`)} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-highest border border-outline-variant/20 hover:text-primary transition-colors cursor-pointer">
                             <MaterialIcon icon="refresh" className="text-xs" />
                             <span className="text-[10px] font-label font-bold uppercase tracking-widest">Iterate</span>
                           </button>
